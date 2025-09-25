@@ -1,4 +1,4 @@
-"""Test cases for HEM calculations."""
+"""Test cases for Miyazawa Partitioning calculations."""
 
 import os
 import shutil
@@ -12,8 +12,8 @@ import pymrio
 
 # the function which should be tested here
 from pymrio.core.mriosystem import Extension, IOSystem
-from pymrio.tools.iohem import HEM, load_extraction
 from pymrio.tools.iomath import calc_S
+from pymrio.tools.iomiyazawa import MiyazawaPartitioning, load_partition
 
 TESTPATH = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(TESTPATH, ".."))
@@ -221,9 +221,9 @@ def td_small_MRIO():
     return IO_object
 
 
-def test_hem_extraction(td_small_MRIO):
-    """Test the extraction of HEM data from a small MRIO."""
-    HEM_object = HEM(
+def test_miyazawa_partitioning(td_small_MRIO):
+    """Test the partition data from a small MRIO."""
+    MiyazawaPartition = MiyazawaPartitioning(
         IOSystem=None,
         Y=td_small_MRIO.Y,
         A=td_small_MRIO.A,
@@ -232,18 +232,18 @@ def test_hem_extraction(td_small_MRIO):
         IOSystem_meta=None,
         save_path=None,
     )
-    HEM_object.make_extraction(
-        regions=["reg1"], sectors=["sector1", "sector2"], extraction_type="1.2", multipliers=True
+    MiyazawaPartition.make_partition(
+        regions=["reg1"], sectors=["sector1", "sector2"], multipliers=True
     )
     pdt.assert_series_equal(
-        left=td_small_MRIO.x.loc[HEM_object.index_extraction, "indout"],
-        right=HEM_object.production.sum(axis=1).rename("indout"),
+        left=td_small_MRIO.x.loc[MiyazawaPartition.index_partition, "indout"],
+        right=MiyazawaPartition.production.sum(axis=1).rename("indout"),
     )
 
 
-def test_hem_extraction_impacts(td_small_MRIO):
-    """Test the extraction of HEM data from a small MRIO."""
-    HEM_object = HEM(
+def test_miyazawa_partitioning_impacts(td_small_MRIO):
+    """Test the partition data from a small MRIO."""
+    MiyazawaPartition = MiyazawaPartitioning(
         IOSystem=None,
         Y=td_small_MRIO.Y,
         A=td_small_MRIO.A,
@@ -252,29 +252,28 @@ def test_hem_extraction_impacts(td_small_MRIO):
         IOSystem_meta=None,
         save_path=None,
     )
-    HEM_object.make_extraction(
-        regions=["reg1"], sectors=["sector1", "sector2"], extraction_type="1.2", multipliers=True
+    MiyazawaPartition.make_partition(
+        regions=["reg1"], sectors=["sector1", "sector2"], multipliers=True
     )
     intensities = calc_S(td_small_MRIO.extensions_one.F, td_small_MRIO.x)
-    HEM_object.calculate_impacts(intensities)
+    MiyazawaPartition.calculate_impacts(intensities)
 
     pdt.assert_series_equal(
-        left=td_small_MRIO.extensions_one.F.loc[:, HEM_object.index_extraction].sum(axis=1),
-        right=HEM_object.impact_production.sum(axis=1),
+        left=td_small_MRIO.extensions_one.F.loc[:, MiyazawaPartition.index_partition].sum(axis=1),
+        right=MiyazawaPartition.impact_production.sum(axis=1),
     )
 
 
 def test_hem_io_system_minimum(td_small_MRIO):
-    """Test the HEM calculation with minimum parameters."""
+    """Test the Miyazawa Partitioning calculation with minimum parameters."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=False,
         extension="all",
@@ -287,16 +286,15 @@ def test_hem_io_system_minimum(td_small_MRIO):
 
 
 def test_hem_io_system_multipliers(td_small_MRIO):
-    """Test the HEM calculation with multipliers."""
+    """Test the Miyazawa Partitioning calculation with multipliers."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=True,
         extension="all",
@@ -309,16 +307,15 @@ def test_hem_io_system_multipliers(td_small_MRIO):
 
 
 def test_hem_io_system_impact(td_small_MRIO):
-    """Test the HEM calculation with impact calculation."""
+    """Test the Miyazawa Partitioning calculation with impact calculation."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=True,
         extension="all",
@@ -331,16 +328,15 @@ def test_hem_io_system_impact(td_small_MRIO):
 
 
 def test_hem_io_system_impact_multipliers(td_small_MRIO):
-    """Test the HEM calculation with impact calculation and multipliers."""
+    """Test the Miyazawa Partitioning calculation with impact calculation and multipliers."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=True,
         extension="all",
@@ -353,17 +349,16 @@ def test_hem_io_system_impact_multipliers(td_small_MRIO):
 
 
 def test_hem_io_system_impact_all_specific(td_small_MRIO):
-    """Test the HEM calculation with impact calculation and specific impact."""
+    """Test the Miyazawa Partitioning calculation with impact calculation and specific impact."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
     with pytest.raises(ValueError, match="If specific_impact is given, extension must not be 'all'."):
-        IO_object.apply_HEM(
+        IO_object.apply_miyazawa_partitioning(
             regions=["reg1"],
             sectors=["sector1", "sector2"],
-            extraction_type="1.2",
             multipliers=False,
             downstream_allocation_matrix="A12",
-            save_extraction=False,
+            save_partition=False,
             save_path=None,
             calculate_impacts=True,
             extension="all",
@@ -376,16 +371,15 @@ def test_hem_io_system_impact_all_specific(td_small_MRIO):
 
 
 def test_hem_io_system_extension_specific(td_small_MRIO):
-    """Test the HEM calculation with impact account and specific impact."""
+    """Test the Miyazawa Partitioning calculation with impact account and specific impact."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=True,
         extension="extensions_one",
@@ -398,16 +392,15 @@ def test_hem_io_system_extension_specific(td_small_MRIO):
 
 
 def test_hem_io_system_extension(td_small_MRIO):
-    """Test the HEM calculation with impact account."""
+    """Test the Miyazawa Partitioning calculation with impact account."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=True,
         extension="extensions_one",
@@ -420,16 +413,15 @@ def test_hem_io_system_extension(td_small_MRIO):
 
 
 def test_hem_io_system_L12_allocation(td_small_MRIO):
-    """Test the HEM calculation with L12 allocation."""
+    """Test the Miyazawa Partitioning calculation with L12 allocation."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=["sector1", "sector2"],
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="L12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=False,
         extension="all",
@@ -442,16 +434,15 @@ def test_hem_io_system_L12_allocation(td_small_MRIO):
 
 
 def test_hem_io_system_one_region(td_small_MRIO):
-    """Test the HEM calculation with one region."""
+    """Test the Miyazawa Partitioning calculation with one region."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=["reg1"],
         sectors=None,
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=False,
         extension="all",
@@ -464,16 +455,15 @@ def test_hem_io_system_one_region(td_small_MRIO):
 
 
 def test_hem_io_system_one_sector(td_small_MRIO):
-    """Test the HEM calculation with one sector."""
+    """Test the Miyazawa Partitioning calculation with one sector."""
     IO_object = td_small_MRIO
     IO_object.calc_system()
-    IO_object.apply_HEM(
+    IO_object.apply_miyazawa_partitioning(
         regions=None,
         sectors=["sector1"],
-        extraction_type="1.2",
         multipliers=False,
         downstream_allocation_matrix="A12",
-        save_extraction=False,
+        save_partition=False,
         save_path=None,
         calculate_impacts=False,
         extension="all",
@@ -486,18 +476,17 @@ def test_hem_io_system_one_sector(td_small_MRIO):
 
 
 def test_hem_io_system_save_all(save_path="./tests/hem_save_test_all", cleanup=False):
-    """Test the HEM calculation with all save options."""
+    """Test the Miyazawa Partitioning calculation with all save options."""
     IO_object = pymrio.load_test()
-    extract_regions = [IO_object.regions[0]]
-    extract_sectors = list(IO_object.sectors[:2])
+    partition_regions = [IO_object.regions[0]]
+    partition_sectors = list(IO_object.sectors[:2])
     IO_object.calc_system()
-    IO_object.apply_HEM(
-        regions=extract_regions,
-        sectors=extract_sectors,
-        extraction_type="1.2",
+    IO_object.apply_miyazawa_partitioning(
+        regions=partition_regions,
+        sectors=partition_sectors,
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=True,
+        save_partition=True,
         save_path=save_path,
         calculate_impacts=True,
         extension="all",
@@ -512,20 +501,19 @@ def test_hem_io_system_save_all(save_path="./tests/hem_save_test_all", cleanup=F
 
 
 def test_hem_io_system_save_specific(save_path="./tests/hem_save_test_specific", cleanup=True):
-    """Test the HEM calculation with specific save options."""
+    """Test the Miyazawa Partitioning calculation with specific save options."""
     IO_object = pymrio.load_test()
-    extract_regions = [IO_object.regions[0]]
-    extract_sectors = list(IO_object.sectors[:2])
+    partition_regions = [IO_object.regions[0]]
+    partition_sectors = list(IO_object.sectors[:2])
     extension = list(IO_object.get_extensions())[0]
     specific_impact = [list(IO_object.get_extensions(data=True))[0].get_index()[0]]
     IO_object.calc_system()
-    IO_object.apply_HEM(
-        regions=extract_regions,
-        sectors=extract_sectors,
-        extraction_type="1.2",
+    IO_object.apply_miyazawa_partitioning(
+        regions=partition_regions,
+        sectors=partition_sectors,
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=True,
+        save_partition=True,
         save_path=save_path,
         calculate_impacts=True,
         extension=extension,
@@ -539,18 +527,17 @@ def test_hem_io_system_save_specific(save_path="./tests/hem_save_test_specific",
         shutil.rmtree(save_path)
 
 def test_hem_load(save_path="./tests/hem_load_test", cleanup=True):
-    """Test the HEM calculation with all save options."""
+    """Test the Miyazawa Partitioning calculation with all save options."""
     IO_object = pymrio.load_test()
-    extract_regions = [IO_object.regions[0]]
-    extract_sectors = list(IO_object.sectors[:2])
+    partition_regions = [IO_object.regions[0]]
+    partition_sectors = list(IO_object.sectors[:2])
     IO_object.calc_system()
-    IO_object.apply_HEM(
-        regions=extract_regions,
-        sectors=extract_sectors,
-        extraction_type="1.2",
+    IO_object.apply_miyazawa_partitioning(
+        regions=partition_regions,
+        sectors=partition_sectors,
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=True,
+        save_partition=True,
         save_path=save_path,
         calculate_impacts=True,
         extension="all",
@@ -561,8 +548,8 @@ def test_hem_load(save_path="./tests/hem_load_test", cleanup=True):
         return_results=False,
     )
 
-    HEM_extraction = load_extraction(
-        extraction_path=f"{save_path}/{IO_object.regions[0]}",
+    MiyazawaPartition = load_partition(
+        partition_path=f"{save_path}/{IO_object.regions[0]}",
         load_multipliers=True,
         load_core=True,
         load_details=True,
@@ -572,18 +559,17 @@ def test_hem_load(save_path="./tests/hem_load_test", cleanup=True):
         shutil.rmtree(save_path)
 
 def test_hem_load_calculate(save_path="./tests/hem_load_test", cleanup=True):
-    """Test the HEM calculation with all save options."""
+    """Test the Miyazawa Partitioning calculation with all save options."""
     IO_object = pymrio.load_test()
-    extract_regions = [IO_object.regions[0]]
-    extract_sectors = list(IO_object.sectors[:2])
+    partition_regions = [IO_object.regions[0]]
+    partition_sectors = list(IO_object.sectors[:2])
     IO_object.calc_system()
-    HEM_initial = IO_object.apply_HEM(
-        regions=extract_regions,
-        sectors=extract_sectors,
-        extraction_type="1.2",
+    MiyazawaPartition_initial = IO_object.apply_miyazawa_partitioning(
+        regions=partition_regions,
+        sectors=partition_sectors,
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=True,
+        save_partition=True,
         save_path=save_path,
         calculate_impacts=True,
         extension="all",
@@ -594,14 +580,14 @@ def test_hem_load_calculate(save_path="./tests/hem_load_test", cleanup=True):
         return_results=True,
     )
 
-    HEM_object = load_extraction(
-        extraction_path=HEM_initial[0].extraction_save_path,
+    MiyazawaPartition = load_partition(
+        partition_path=MiyazawaPartition_initial[0].partition_save_path,
         load_multipliers=True,
         load_core=True,
         load_details=True,
     )
 
-    HEM_object.calculate_impacts(
+    MiyazawaPartition.calculate_impacts(
         intensities=next(IO_object.get_extensions(data=True), None).S
     )
 
@@ -609,18 +595,17 @@ def test_hem_load_calculate(save_path="./tests/hem_load_test", cleanup=True):
         shutil.rmtree(save_path)
 
 def test_hem_load_calculate_save(save_path="./tests/hem_load_calculate_save", cleanup=True):
-    """Test the HEM calculation with all save options."""
+    """Test the Miyazawa Partitioning calculation with all save options."""
     IO_object = pymrio.load_test()
-    extract_regions = [IO_object.regions[1]]
-    extract_sectors = list(IO_object.sectors[:2])
+    partition_regions = [IO_object.regions[1]]
+    partition_sectors = list(IO_object.sectors[:2])
     IO_object.calc_system()
-    HEM_initial = IO_object.apply_HEM(
-        regions=extract_regions,
-        sectors=extract_sectors,
-        extraction_type="1.2",
+    MiyazawaPartition_initial = IO_object.apply_miyazawa_partitioning(
+        regions=partition_regions,
+        sectors=partition_sectors,
         multipliers=True,
         downstream_allocation_matrix="A12",
-        save_extraction=True,
+        save_partition=True,
         save_path=save_path,
         calculate_impacts=False,
         extension="all",
@@ -631,8 +616,8 @@ def test_hem_load_calculate_save(save_path="./tests/hem_load_calculate_save", cl
         return_results=True,
     )[0]
 
-    HEM_object = load_extraction(
-        extraction_path=HEM_initial.extraction_save_path,
+    MiyazawaPartition = load_partition(
+        partition_path=MiyazawaPartition_initial.partition_save_path,
         load_multipliers=True,
         load_core=True,
         load_details=True,
@@ -644,11 +629,11 @@ def test_hem_load_calculate_save(save_path="./tests/hem_load_calculate_save", cl
         extension.F, IO_object.x
     )
 
-    HEM_object.calculate_impacts(
+    MiyazawaPartition.calculate_impacts(
         intensities=intensities
     )
 
-    HEM_object.save_impacts(
+    MiyazawaPartition.save_impacts(
         extension=extension_name,
         specific_impact=None,
     )

@@ -46,7 +46,6 @@ from pymrio.tools.iodownloader import (
     download_oecd,
     download_wiod2013,
 )
-from pymrio.tools.iohem import HEM
 from pymrio.tools.iomath import (
     calc_A,
     calc_accounts,
@@ -66,6 +65,7 @@ from pymrio.tools.iomath import (
     calc_Z,
 )
 from pymrio.tools.iometadata import MRIOMetaData
+from pymrio.tools.iomiyazawa import MiyazawaPartitioning
 from pymrio.tools.ioparser import (
     ParserError,
     ParserWarning,
@@ -124,8 +124,8 @@ __all__ = [
     "archive",
     "load_test",
     "ReadError",
-    # tools.iohem
-    "HEM",
+    # tools.iomiyazawa
+    "MiyazawaPartitioning",
     # tools.iomath
     "calc_A",
     "calc_accounts",

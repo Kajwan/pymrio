@@ -30,7 +30,6 @@ from pymrio.core.constants import (
     MISSING_AGG_ENTRY,
     STORAGE_FORMAT,
 )
-from pymrio.tools.iohem import HEM
 from pymrio.tools.iomath import (
     calc_A,
     calc_accounts,
@@ -50,6 +49,7 @@ from pymrio.tools.iomath import (
     recalc_M,
 )
 from pymrio.tools.iometadata import MRIOMetaData
+from pymrio.tools.iomiyazawa import MiyazawaPartitioning
 
 # internal functions
 # def _warn_deprecation(message):  # pragma: no cover
@@ -3358,15 +3358,14 @@ class IOSystem(_BaseSystem):
         """
         return extension_concate(*list(self.get_extensions(data=True)), new_extension_name=new_extension_name)
 
-    def apply_HEM(
+    def apply_miyazawa_partitioning(
         self,
         regions=None,
         sectors=None,
-        extraction_type="1.2",
         multipliers=True,
-        downstream_allocation_matrix="A12",
-        save_extraction=True,
-        save_path="./HEM_results",
+        downstream_allocation_matrix="L12",
+        save_partition=True,
+        save_path="./Partition_results",
         calculate_impacts=True,
         extension="all",
         specific_impact=None,  # If specific impact is provided, details on other sectors are kept.
@@ -3375,28 +3374,25 @@ class IOSystem(_BaseSystem):
         save_details=True,
         return_results=False,
     ):
-        """Apply a specific extraction using the HEM to the IOSystem.
+        """Apply Miyazawa Partitioning to the IOSystem.
 
         Parameters
         ----------
         regions : list, optional
-            List of regions to consider in the HEM. If None, all regions are considered.
+            List of regions to consider in the partition. If None, all regions are considered.
             Default: None
         sectors : list, optional
-            List of sectors to consider in the HEM. If None, all sectors are considered.
+            List of sectors to consider in the partition. If None, all sectors are considered.
             Default: None
-        extraction_type : str, optional
-            Type of extraction to apply. See "https://doi.org/10.1111/jiec.13522" for more information.
-            Default: "1.2"
         multipliers : bool, optional
-            Whether to calculate HEM multipliers . Default: True
+            Whether to calculate partition multipliers. Default: True
         downstream_allocation_matrix : str, optional
             The allocation matrix to use for downstream allocation. Can be "A12" or "L12".
             Default: "A12"
-        save_extraction : bool, optional
-            Whether to save the extraction results to disk. Default: True
+        save_partition : bool, optional
+            Whether to save the partition results to disk. Default: True
         save_path : str, optional
-            Path to save the extraction results. Default: "./HEM_results"
+            Path to save the partition results. Default: "./Partition_results"
         calculate_impacts : bool, optional
             Whether to calculate environmental impacts. Default: True
         extension : str, optional
@@ -3409,16 +3405,16 @@ class IOSystem(_BaseSystem):
         save_impacts : bool, optional
             Whether to save the impact results to disk. Default: True
         save_core_IO : bool, optional
-            Whether to save the core IO results along with the extraction. Default: True
+            Whether to save the core IO results along with the partition. Default: True
         save_details : bool, optional
-            Whether to save detailed results of the extraction. Default: True
+            Whether to save detailed results of the partition. Default: True
         return_results : bool, optional
-            Whether to return the HEM results as a list. Default: False
+            Whether to return the partition results as a list. Default: False
 
         Returns
         -------
         list
-            If return_results is True, returns a list of HEM results. Otherwise, returns None.
+            If return_results is True, returns a list of partition results. Otherwise, returns None.
 
         Raises
         ------
@@ -3439,20 +3435,19 @@ class IOSystem(_BaseSystem):
         elif (downstream_allocation_matrix == "L12") and (self.L is None):
             self.L = self.calc_L(self.A)
 
-        HEM_object = HEM(IOSystem=self, save_path=save_path)
+        MiyazawaPartition = MiyazawaPartitioning(IOSystem=self, save_path=save_path)
 
-        HEM_object.make_extraction(
+        MiyazawaPartition.make_partition(
             regions=regions,
             sectors=sectors,
-            extraction_type=extraction_type,
             multipliers=multipliers,
             downstream_allocation_matrix=downstream_allocation_matrix,
         )
 
-        if save_extraction:
-            HEM_object.save_extraction(save_core_IO=save_core_IO, save_details=save_details)
+        if save_partition:
+            MiyazawaPartition.save_partition(save_core_IO=save_core_IO, save_details=save_details)
 
-        HEM_results = []
+        partition_results = []
 
         if calculate_impacts:
             if extension == "all":
@@ -3464,11 +3459,11 @@ class IOSystem(_BaseSystem):
                     if impact_extension.S is None:
                         impact_extension.S = calc_S(impact_extension.F, self.x)
 
-                    HEM_object.calculate_impacts(intensities=impact_extension.S)
+                    MiyazawaPartition.calculate_impacts(intensities=impact_extension.S)
                     if save_impacts:
-                        HEM_object.save_impacts(extension=impact)
+                        MiyazawaPartition.save_impacts(extension=impact)
                     if return_results:
-                        HEM_results.append(HEM_object)
+                        partition_results.append(MiyazawaPartition)
 
             else:
                 impact_extension = getattr(self, extension)
@@ -3476,20 +3471,20 @@ class IOSystem(_BaseSystem):
                     impact_extension.S = calc_S(impact_extension.F, self.x)
 
                 if specific_impact is None:
-                    HEM_object.calculate_impacts(intensities=impact_extension.S)
+                    MiyazawaPartition.calculate_impacts(intensities=impact_extension.S)
                 else:
-                    HEM_object.calculate_impacts(intensities=impact_extension.S.loc[specific_impact, :])
+                    MiyazawaPartition.calculate_impacts(intensities=impact_extension.S.loc[specific_impact, :])
 
                 if save_impacts:
-                    HEM_object.save_impacts(extension=extension, specific_impact=specific_impact)
+                    MiyazawaPartition.save_impacts(extension=extension, specific_impact=specific_impact)
                 if return_results:
-                    HEM_results.append(HEM_object)
+                    partition_results.append(MiyazawaPartition)
             if return_results:
-                return HEM_results
+                return partition_results
 
         elif return_results:
-            HEM_results.append(HEM_object)
-            return HEM_results
+            partition_results.append(MiyazawaPartition)
+            return partition_results
 
 
 def extension_characterize(

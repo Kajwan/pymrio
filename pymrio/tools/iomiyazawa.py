@@ -1,4 +1,4 @@
-"""Object for applying the Hypothetical Extraction Method (HEM)."""
+"""Object for applying Miyazawa partitioning and calculate impact multipliers."""
 
 # %%
 import json
@@ -11,8 +11,8 @@ import pymrio.tools.iomath as iomath
 
 
 # %%
-class HEM:
-    """Class for Hypothetical Extraction Method (HEM) results."""
+class MiyazawaPartitioning:
+    """Class for making a Miyazawa Partitioning."""
 
     def __init__(self, IOSystem=None, Y=None, A=None, x=None, L=None, IOSystem_meta=None, save_path=None) -> None:
         """
@@ -32,9 +32,9 @@ class HEM:
         L : pd.DataFrame, optional
             Leontief inverse matrix. If not provided, it will be calculated from A.
         IOSystem_meta : dict, optional
-            Metadata dictionary containing information about the IOSystem or extraction.
+            Metadata dictionary containing information about the IOSystem or partition.
         save_path : str or Path, optional
-            Path to save the extraction results. If not provided, it will be set to None.
+            Path to save the partition results. If not provided, it will be set to None.
         """
         if IOSystem is None:
             self.Y = Y
@@ -57,31 +57,27 @@ class HEM:
         self.L22 = None
         self.H = None
 
-    def make_extraction(
+    def make_partition(
         self,
         regions: list = None,
         sectors: list = None,
-        extraction_type="1.2",
         multipliers=True,
         Y=None,
         A=None,
         x=None,
-        downstream_allocation_matrix="A12",
+        downstream_allocation_matrix="L12",
     ):
         """
-        Create a hypothetical extraction of the IOSystem based on the specified regions and sectors.
+        Make a Miyazawa Partitioning of the IOSystem from the perspective of the specified regions and sectors.
 
         Parameters
         ----------
         regions : list
-            List of regions to be extracted.
+            Regions of interest.
         sectors : list
-            List of sectors to be extracted.
-        extraction_type : str, optional
-            Type of extraction to be performed. Defaults to "1.2".
-            See "https://doi.org/10.1111/jiec.13522" for more information.
+            Sectors of interest.
         multipliers : bool, optional
-            Whether to calculate multipliers for the extracted sectors. Defaults to True.
+            Whether to calculate multipliers. Defaults to True.
         Y : pd.DataFrame, optional
             Final demand matrix. If not provided, the one from the IOSystem will be used.
         A : pd.DataFrame, optional
@@ -98,33 +94,20 @@ class HEM:
 
         Notes
         -----
-        This method sets the attributes of the HEM class based on the specified parameters.
-        It calculates the hypothetical extraction of the IOSystem based on the specified regions and sectors.
-        The extraction type must be one of the following: "1.2", "2a.2", "3a.2".
-        The method also calculates the downstream allocation matrix based on the specified type.
-        The method raises a ValueError if either regions or sectors are not specified,
-            or if the extraction type is not implemented.
-        The method raises a NotImplementedError if the extraction type is not one of the implemented ones.
+        The method raises a ValueError if either regions or sectors are not specified.
         The method raises a TypeError if the intensities are not a pandas Series or DataFrame.
         The method raises a ValueError if the save path is not provided.
-
-        Notes
-        -----
-        The definition of downstream and upstream production changes, if other extraction types are implemented.
-        Current three implemented extraction types are identical.
-        See https://doi.org/10.1111/jiec.13522 for more information.
 
 
         """
         self.meta.update(
             {
-                "extraction_type": extraction_type,
                 "downstream_allocation_matrix": downstream_allocation_matrix,
                 "multipliers": multipliers,
             }
         )
-        self.extraction_regions = regions
-        self.extraction_sectors = sectors
+        self.regions_of_interest = regions
+        self.sectors_of_interest = sectors
 
         # In case the user does not pass Y and A, use the ones from the IOSystem
         if Y is None:
@@ -135,41 +118,32 @@ class HEM:
             x = self.x
 
         if (regions is not None) & (sectors is not None):
-            index_extraction = pd.MultiIndex.from_product(iterables=[regions, sectors])
+            index_partition = pd.MultiIndex.from_product(iterables=[regions, sectors])
 
         elif (regions is None) & (sectors is not None):
-            index_extraction = pd.MultiIndex.from_product(
+            index_partition = pd.MultiIndex.from_product(
                 iterables=[self.A.index.get_level_values(0).unique(), sectors]
             )
         elif (regions is not None) & (sectors is None):
-            index_extraction = pd.MultiIndex.from_product(
+            index_partition = pd.MultiIndex.from_product(
                 iterables=[regions, self.A.index.get_level_values(1).unique()]
             )
         else:
             raise ValueError("Either regions or sectors must be specified, or both.")
 
-        index_other = self.A.index.drop(index_extraction)
-        self.index_extraction = index_extraction
+        index_other = self.A.index.drop(index_partition)
+        self.index_partition = index_partition
         self.index_other = index_other
 
-        if extraction_type not in ["1.2", "2a.2", "3a.2"]:
-            raise NotImplementedError(
-                "Only extraction types '1.2', '2a.2', '3a.2' are implemented at the moment.\n"
-                "Please implement the extraction type you need or use one of the implemented ones.\n"
-                "For more information see Table 4 in https://doi.org/10.1111/jiec.13522."
-            )
-
-        # TODO: Turn different extraction types into functions that this method can call.
-        # ? How should we deal with the interpretation of the account in those cases?
-        # Extracting blocks
-        Y1 = Y.loc[Y.index.isin(index_extraction), :]
+        # Defining blocks
+        Y1 = Y.loc[Y.index.isin(index_partition), :]
         Y2 = Y.loc[Y.index.isin(index_other), :]
-        A11 = A.loc[A.index.isin(index_extraction), A.columns.isin(index_extraction)]
-        A12 = A.loc[A.index.isin(index_extraction), A.columns.isin(index_other)]
+        A11 = A.loc[A.index.isin(index_partition), A.columns.isin(index_partition)]
+        A12 = A.loc[A.index.isin(index_partition), A.columns.isin(index_other)]
         A22 = A.loc[A.index.isin(index_other), A.columns.isin(index_other)]
-        A21 = A.loc[A.index.isin(index_other), A.columns.isin(index_extraction)]
+        A21 = A.loc[A.index.isin(index_other), A.columns.isin(index_partition)]
 
-        # Calculating HEM matrices
+        # Calculating intermediate matrices
         I11 = pd.DataFrame(
             data=np.eye(len(A11)),
             index=A11.index,
@@ -202,9 +176,14 @@ class HEM:
         elif downstream_allocation_matrix == "L12":
             if self.L is None:
                 self.L = iomath.calc_L(A)
-
-            L12 = self.L.loc[index_extraction, index_other]
-            L12_normalised = L12.div(L12.sum(axis=0), axis=1)
+            L_no_self_loops = self.L - np.eye(self.L.shape[0])
+            L12 = L_no_self_loops.loc[index_partition, index_other]
+            L12_normalised = (
+                L12
+                .div(L12.sum(axis=0), axis=1)
+                .replace(np.nan, 0)
+                .loc[index_partition, index_other]
+            )
             self.downstream_allocation_matrix = L12_normalised
         else:
             raise ValueError("Downstream allocation matrix must be either 'A12' or 'L12'.")
@@ -212,8 +191,9 @@ class HEM:
         self.production_downstream = self.downstream_allocation_matrix.dot(self.production_downstream_all)
 
         self.demand_final_diagonal = pd.DataFrame(data=np.diag(v=Y1.sum(axis=1)), index=Y1.index, columns=Y1.index)
+        self.demand_intermediate = A12.dot(self.production_downstream_all)
         self.demand_intermediate_diagonal = pd.DataFrame(
-            data=np.diag(v=self.production_downstream.sum(axis=1)),
+            data=np.diag(v=A12.dot(self.production_downstream_all).sum(axis=1)),
             index=self.production_downstream.index,
             columns=self.production_downstream.index,
         )
@@ -223,14 +203,14 @@ class HEM:
         self.production_upstream = self.L22.dot(self.production_upstream_first_tier)
 
         if multipliers:
-            self.M_production = self.production.div(x.loc[index_extraction, "indout"], axis=0).replace(np.nan, 0)
+            self.M_production = self.production.div(x.loc[index_partition, "indout"], axis=0).replace(np.nan, 0)
             self.M_production_upstream_first_tier = self.production_upstream_first_tier.div(
-                x.loc[index_extraction, "indout"], axis=1
+                x.loc[index_partition, "indout"], axis=1
             ).replace(np.nan, 0)
-            self.M_upstream = self.production_upstream.div(x.loc[index_extraction, "indout"], axis=1).replace(
+            self.M_upstream = self.production_upstream.div(x.loc[index_partition, "indout"], axis=1).replace(
                 np.nan, 0
             )
-            self.M_downstream = self.production_downstream.div(x.loc[index_extraction, "indout"], axis=0).replace(
+            self.M_downstream = self.production_downstream.div(x.loc[index_partition, "indout"], axis=0).replace(
                 np.nan, 0
             )
 
@@ -238,14 +218,14 @@ class HEM:
 
     def calculate_impacts(self, intensities=None):
         """
-        Calculate the impacts of the hypothetical extraction based on the provided intensities.
+        Calculate impacts spend-based impact factors using Miyazawa Partitioning multipliers.
 
         Parameters
         ----------
         intensities : pd.Series or pd.DataFrame
-            Environmental intensities for the extraction sectors and other sectors.
-            If a Series, it should have the extraction sectors as index.
-            If a DataFrame, it should have the extraction sectors as columns and other sectors as index.
+            Environmental intensities for the partitioned sectors and other sectors.
+            If a Series, it should have the partitioned sectors as index.
+            If a DataFrame, it should have the partition sectors as columns and other sectors as index.
 
         Raises
         ------
@@ -256,7 +236,7 @@ class HEM:
         # Keep details, if intensities are a Series
         if type(intensities) is pd.Series:
             self.intensities = [intensities.name]
-            self.impact_production = self.production.mul(intensities.loc[self.index_extraction], axis=0)
+            self.impact_production = self.production.mul(intensities.loc[self.index_partition], axis=0)
             self.impact_upstream_first_tier = self.production_upstream_first_tier.mul(
                 intensities.loc[self.index_other], axis=0
             )
@@ -264,7 +244,7 @@ class HEM:
             self.impact_downstream = self.production_downstream.mul(intensities.loc[self.index_other], axis=1)
 
             if self.meta["multipliers"]:
-                self.M_impact_production = self.M_production.mul(intensities.loc[self.index_extraction], axis=0)
+                self.M_impact_production = self.M_production.mul(intensities.loc[self.index_partition], axis=0)
                 self.M_impact_upstream_first_tier = self.M_production_upstream_first_tier.mul(
                     intensities.loc[self.index_other], axis=0
                 )
@@ -274,7 +254,7 @@ class HEM:
         # Drop details, if intensities are a DataFrame
         elif type(intensities) is pd.DataFrame:
             self.intensities = intensities.index.to_list()
-            self.impact_production = intensities.loc[:, self.index_extraction].dot(self.production)
+            self.impact_production = intensities.loc[:, self.index_partition].dot(self.production)
             self.impact_upstream_first_tier = intensities.loc[:, self.index_other].dot(
                 self.production_upstream_first_tier
             )
@@ -282,7 +262,7 @@ class HEM:
             self.impact_downstream = self.production_downstream.dot(intensities.loc[:, self.index_other].T).T
 
             if self.meta["multipliers"]:
-                self.M_impact_production = intensities.loc[:, self.index_extraction].dot(self.M_production)
+                self.M_impact_production = intensities.loc[:, self.index_partition].dot(self.M_production)
                 self.M_impact_upstream_first_tier = intensities.loc[:, self.index_other].dot(
                     self.M_production_upstream_first_tier
                 )
@@ -293,14 +273,14 @@ class HEM:
             raise TypeError("Intensities must be either a pandas Series or a pandas DataFrame.")
         return self
 
-    def save_extraction(self, save_path=None, save_core_IO=False, save_details=False):
+    def save_partition(self, save_path=None, save_core_IO=False, save_details=False):
         """
-        Save the extraction results to the specified path.
+        Save the partitioning results to the specified path.
 
         Parameters
         ----------
         save_path : str or Path, optional
-            Path to save the extraction results. If not provided, the save path from the IOSystem will be used.
+            Path to save the partitioning results. If not provided, the save path from the IOSystem will be used.
         save_core_IO : bool, optional
             Whether to save the core IO data (A and Y). Defaults to False.
         save_details : bool, optional
@@ -322,88 +302,88 @@ class HEM:
         self.save_path = save_path
 
         # Makes subfolders for individual regions and/or sectors,
-        # if it is clearly that a single region and/or sector has been extracted.
-        # Will make sure that things are not overwritten, if multiple regions and/or sectors are extracted in a loop.
-        if self.extraction_regions is None:
+        # if it is clearly that a single region and/or sector has been partitioned.
+        # Will make sure that things are not overwritten, if multiple regions and/or sectors are partitioned in a loop.
+        if self.regions_of_interest is None:
             n_regions = None
         else:
-            n_regions = len(self.extraction_regions)
-        if self.extraction_sectors is None:
+            n_regions = len(self.regions_of_interest)
+        if self.sectors_of_interest is None:
             n_sectors = None
         else:
-            n_sectors = len(self.extraction_sectors)
+            n_sectors = len(self.sectors_of_interest)
 
         if (n_regions == 1) and (n_sectors == 1):
-            extraction_save_path = save_path / f"{self.extraction_regions[0]}_{self.extraction_sectors[0]}"
+            partition_save_path = save_path / f"{self.regions_of_interest[0]}_{self.sectors_of_interest[0]}"
 
         elif n_regions == 1:
-            extraction_save_path = save_path / f"{self.extraction_regions[0]}"
+            partition_save_path = save_path / f"{self.regions_of_interest[0]}"
 
         elif n_sectors == 1:
-            extraction_save_path = save_path / f"{self.extraction_sectors[0]}"
+            partition_save_path = save_path / f"{self.sectors_of_interest[0]}"
 
         else:
-            extraction_save_path = save_path
+            partition_save_path = save_path
 
-        self.extraction_save_path = extraction_save_path
-        extraction_save_path.mkdir(parents=True, exist_ok=True)
+        self.partition_save_path = partition_save_path
+        partition_save_path.mkdir(parents=True, exist_ok=True)
 
         (
-            self.index_extraction.to_frame().to_csv(
-                extraction_save_path / "index_extraction.txt", sep="\t", index=False, header=False
+            self.index_partition.to_frame().to_csv(
+                partition_save_path / "index_partition.txt", sep="\t", index=False, header=False
             )
         )
         (
             self.index_other.to_frame().to_csv(
-                extraction_save_path / "index_other.txt", sep="\t", index=False, header=False
+                partition_save_path / "index_other.txt", sep="\t", index=False, header=False
             )
         )
-        self.L22.to_csv(extraction_save_path / "L22.txt", sep="\t")
-        self.H.to_csv(extraction_save_path / "H.txt", sep="\t")
+        self.L22.to_csv(partition_save_path / "L22.txt", sep="\t")
+        self.H.to_csv(partition_save_path / "H.txt", sep="\t")
         (
             self.downstream_allocation_matrix.to_csv(
-                extraction_save_path / f"{self.meta['downstream_allocation_matrix']}.txt", sep="\t"
+                partition_save_path / f"{self.meta['downstream_allocation_matrix']}.txt", sep="\t"
             )
         )
 
-        self.production.to_csv(extraction_save_path / "production.txt", sep="\t")
+        self.production.to_csv(partition_save_path / "production.txt", sep="\t")
         (
             self.production_upstream_first_tier.to_csv(
-                extraction_save_path / "production_upstream_first_tier.txt", sep="\t"
+                partition_save_path / "production_upstream_first_tier.txt", sep="\t"
             )
         )
-        self.production_upstream.to_csv(extraction_save_path / "production_upstream.txt", sep="\t")
-        self.production_downstream.to_csv(extraction_save_path / "production_downstream.txt", sep="\t")
+        self.production_upstream.to_csv(partition_save_path / "production_upstream.txt", sep="\t")
+        self.production_downstream.to_csv(partition_save_path / "production_downstream.txt", sep="\t")
 
         if self.meta["multipliers"]:
-            self.M_production.to_csv(extraction_save_path / "M_production.txt", sep="\t")
+            self.M_production.to_csv(partition_save_path / "M_production.txt", sep="\t")
             (
                 self.M_production_upstream_first_tier.to_csv(
-                    extraction_save_path / "M_production_upstream_first_tier.txt", sep="\t"
+                    partition_save_path / "M_production_upstream_first_tier.txt", sep="\t"
                 )
             )
-            self.M_upstream.to_csv(extraction_save_path / "M_upstream.txt", sep="\t")
-            self.M_downstream.to_csv(extraction_save_path / "M_downstream.txt", sep="\t")
+            self.M_upstream.to_csv(partition_save_path / "M_upstream.txt", sep="\t")
+            self.M_downstream.to_csv(partition_save_path / "M_downstream.txt", sep="\t")
 
         if save_core_IO:
-            self.A.to_csv(extraction_save_path / "A.txt", sep="\t")
-            self.Y.to_csv(extraction_save_path / "Y.txt", sep="\t")
+            self.A.to_csv(partition_save_path / "A.txt", sep="\t")
+            self.Y.to_csv(partition_save_path / "Y.txt", sep="\t")
 
         if save_details:
-            self.production_downstream_all.to_csv(extraction_save_path / "production_downstream_all.txt", sep="\t")
-            self.demand_final_diagonal.to_csv(extraction_save_path / "demand_final_diagonal.txt", sep="\t")
+            self.production_downstream_all.to_csv(partition_save_path / "production_downstream_all.txt", sep="\t")
+            self.demand_final_diagonal.to_csv(partition_save_path / "demand_final_diagonal.txt", sep="\t")
             (
                 self.demand_intermediate_diagonal.to_csv(
-                    extraction_save_path / "demand_intermediate_diagonal.txt", sep="\t"
+                    partition_save_path / "demand_intermediate_diagonal.txt", sep="\t"
                 )
             )
 
-        with open(extraction_save_path / "meta.json", "w") as json_file:
+        with open(partition_save_path / "meta.json", "w") as json_file:
             json.dump(self.meta, json_file, indent=4)
 
     def save_impacts(self, extension=None, specific_impact=None):
         """
-        Save the impacts of the hypothetical extraction to the specified path.
+        Save the impacts of the partitioning to the specified path.
 
         Parameters
         ----------
@@ -419,11 +399,11 @@ class HEM:
 
         """
         if (extension is None) & (specific_impact is None):
-            save_path = Path(self.extraction_save_path) / "impacts"
+            save_path = Path(self.partition_save_path) / "impacts"
         elif (extension is None) & (specific_impact is not None):
-            save_path = Path(self.extraction_save_path) / "impacts" / specific_impact
+            save_path = Path(self.partition_save_path) / "impacts" / specific_impact
         else:
-            save_path = Path(self.extraction_save_path) / "impacts" / extension
+            save_path = Path(self.partition_save_path) / "impacts" / extension
 
         save_path.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(self.intensities).to_csv(save_path / "extensions.txt", sep="\t", index=False, header=False)
@@ -440,136 +420,133 @@ class HEM:
 
 # %%
 
-def load_extraction(extraction_path, load_multipliers=True, load_core=True, load_details=True):
-    """Load extraction results from the specified path.
+def load_partition(partition_path, load_multipliers=True, load_core=True, load_details=True):
+    """Load partition results from the specified path.
 
     Parameters
     ----------
-    extraction_path : str or Path
-        Path to the extraction results.
+    partition_path : str or Path
+        Path to the partition results.
     load_multipliers : bool, optional
         Whether to load the multipliers (M_production, M_production_upstream_first_tier, M_upstream, M_downstream).
     load_core : bool, optional
         Whether to load the core IO data (A, Y).
     load_details : bool, optional
-        Whether to load additional details 
+        Whether to load additional details
         (production_downstream_all, demand_final_diagonal, demand_intermediate_diagonal).
 
     Returns
     -------
-    HEM
-        An instance of the HEM class with the loaded extraction results.
+    MiyazawaPartition
+        An instance of the MiyazawaPartitioning class with the loaded partitioning results.
     """
-    extraction_path = Path(extraction_path)
+    partition_path = Path(partition_path)
 
-    if list(extraction_path.glob("meta.json")):
-        with open(extraction_path / "meta.json") as json_file:
+    if list(partition_path.glob("meta.json")):
+        with open(partition_path / "meta.json") as json_file:
             meta = json.load(json_file)
 
-    if list(extraction_path.glob("index_extraction.txt")):
-        index_extraction = pd.read_csv(extraction_path / "index_extraction.txt", sep="\t", header=None)
-        if index_extraction.shape[1] == 1:
-            index_extraction = pd.Index(index_extraction.iloc[:, 0]).unique()
+    if list(partition_path.glob("index_partition.txt")):
+        index_partition = pd.read_csv(partition_path / "index_partition.txt", sep="\t", header=None)
+        if index_partition.shape[1] == 1:
+            index_partition = pd.Index(index_partition.iloc[:, 0]).unique()
             dimensions = [0]
-        elif index_extraction.shape[1] == 2:
-            index_extraction = pd.MultiIndex.from_frame(index_extraction)
+        elif index_partition.shape[1] == 2:
+            index_partition = pd.MultiIndex.from_frame(index_partition)
             dimensions = [0, 1]
 
-    if list(extraction_path.glob("index_other.txt")):
-        index_other = pd.read_csv(extraction_path / "index_other.txt", sep="\t", header=None)
+    if list(partition_path.glob("index_other.txt")):
+        index_other = pd.read_csv(partition_path / "index_other.txt", sep="\t", header=None)
         if index_other.shape[1] == 1:
             index_other = pd.Index(index_other.iloc[:, 0]).unique()
         elif index_other.shape[1] == 2:
             index_other = pd.MultiIndex.from_frame(index_other)
 
 
-    if list(extraction_path.glob("L22.txt")):
-        L22 = pd.read_csv(extraction_path / "L22.txt", sep="\t", index_col=dimensions, header=dimensions)
-    if list(extraction_path.glob("H.txt")):
-        H = pd.read_csv(extraction_path / "H.txt", sep="\t", index_col=dimensions, header=dimensions)
+    if list(partition_path.glob("L22.txt")):
+        L22 = pd.read_csv(partition_path / "L22.txt", sep="\t", index_col=dimensions, header=dimensions)
+    if list(partition_path.glob("H.txt")):
+        H = pd.read_csv(partition_path / "H.txt", sep="\t", index_col=dimensions, header=dimensions)
 
-    if list(extraction_path.glob(f"{meta['downstream_allocation_matrix']}.txt")):
+    if list(partition_path.glob(f"{meta['downstream_allocation_matrix']}.txt")):
         downstream_allocation_matrix = pd.read_csv(
-            extraction_path / f"{meta['downstream_allocation_matrix']}.txt", sep="\t", index_col=dimensions, header=dimensions
+            partition_path / f"{meta['downstream_allocation_matrix']}.txt", sep="\t", index_col=dimensions, header=dimensions
         )
 
-    if list(extraction_path.glob("production.txt")):
-        production = pd.read_csv(extraction_path / "production.txt", sep="\t", index_col=dimensions, header=dimensions)
-    if list(extraction_path.glob("production_upstream_first_tier.txt")):
+    if list(partition_path.glob("production.txt")):
+        production = pd.read_csv(partition_path / "production.txt", sep="\t", index_col=dimensions, header=dimensions)
+    if list(partition_path.glob("production_upstream_first_tier.txt")):
         production_upstream_first_tier = pd.read_csv(
-            extraction_path / "production_upstream_first_tier.txt", sep="\t", index_col=dimensions, header=dimensions
+            partition_path / "production_upstream_first_tier.txt", sep="\t", index_col=dimensions, header=dimensions
         )
-    if list(extraction_path.glob("production_upstream.txt")):
+    if list(partition_path.glob("production_upstream.txt")):
         production_upstream = pd.read_csv(
-            extraction_path / "production_upstream.txt", sep="\t", index_col=dimensions, header=dimensions
+            partition_path / "production_upstream.txt", sep="\t", index_col=dimensions, header=dimensions
         )
-    if list(extraction_path.glob("production_downstream.txt")):
+    if list(partition_path.glob("production_downstream.txt")):
         production_downstream = pd.read_csv(
-            extraction_path / "production_downstream.txt", sep="\t", index_col=dimensions, header=dimensions
+            partition_path / "production_downstream.txt", sep="\t", index_col=dimensions, header=dimensions
         )
 
     if load_multipliers:
-        if list(extraction_path.glob("M_production.txt")):
-            M_production = pd.read_csv(extraction_path / "M_production.txt", sep="\t", index_col=dimensions, header=dimensions)
-        if list(extraction_path.glob("M_production_upstream_first_tier.txt")):
+        if list(partition_path.glob("M_production.txt")):
+            M_production = pd.read_csv(partition_path / "M_production.txt", sep="\t", index_col=dimensions, header=dimensions)
+        if list(partition_path.glob("M_production_upstream_first_tier.txt")):
             M_production_upstream_first_tier = pd.read_csv(
-                extraction_path / "M_production_upstream_first_tier.txt", sep="\t", index_col=dimensions, header=dimensions
+                partition_path / "M_production_upstream_first_tier.txt", sep="\t", index_col=dimensions, header=dimensions
             )
-        if list(extraction_path.glob("M_upstream.txt")):
-            M_upstream = pd.read_csv(extraction_path / "M_upstream.txt", sep="\t", index_col=dimensions, header=dimensions)
-        if list(extraction_path.glob("M_downstream.txt")):
-            M_downstream = pd.read_csv(extraction_path / "M_downstream.txt", sep="\t", index_col=dimensions, header=dimensions)
+        if list(partition_path.glob("M_upstream.txt")):
+            M_upstream = pd.read_csv(partition_path / "M_upstream.txt", sep="\t", index_col=dimensions, header=dimensions)
+        if list(partition_path.glob("M_downstream.txt")):
+            M_downstream = pd.read_csv(partition_path / "M_downstream.txt", sep="\t", index_col=dimensions, header=dimensions)
 
     if load_core:
-        if list(extraction_path.glob("A.txt")):
-            A = pd.read_csv(extraction_path / "A.txt", sep="\t", index_col=dimensions, header=dimensions)
-        if list(extraction_path.glob("Y.txt")):
-            Y = pd.read_csv(extraction_path / "Y.txt", sep="\t", index_col=dimensions, header=dimensions)
+        if list(partition_path.glob("A.txt")):
+            A = pd.read_csv(partition_path / "A.txt", sep="\t", index_col=dimensions, header=dimensions)
+        if list(partition_path.glob("Y.txt")):
+            Y = pd.read_csv(partition_path / "Y.txt", sep="\t", index_col=dimensions, header=dimensions)
 
     if load_details:
-        if list(extraction_path.glob("production_downstream_all.txt")):
+        if list(partition_path.glob("production_downstream_all.txt")):
             production_downstream_all = pd.read_csv(
-                extraction_path / "production_downstream_all.txt", sep="\t", index_col=dimensions, header=dimensions
+                partition_path / "production_downstream_all.txt", sep="\t", index_col=dimensions, header=dimensions
             )
-        if list(extraction_path.glob("demand_final_diagonal.txt")):
+        if list(partition_path.glob("demand_final_diagonal.txt")):
             demand_final_diagonal = pd.read_csv(
-                extraction_path / "demand_final_diagonal.txt", sep="\t", index_col=dimensions, header=dimensions
+                partition_path / "demand_final_diagonal.txt", sep="\t", index_col=dimensions, header=dimensions
             )
-        if list(extraction_path.glob("demand_intermediate_diagonal.txt")): 
+        if list(partition_path.glob("demand_intermediate_diagonal.txt")): 
             demand_intermediate_diagonal = pd.read_csv(
-                extraction_path / "demand_intermediate_diagonal.txt", sep="\t", index_col=dimensions, header=dimensions
+                partition_path / "demand_intermediate_diagonal.txt", sep="\t", index_col=dimensions, header=dimensions
             )
-    HEM_extraction = HEM()
-    HEM_extraction.extraction_save_path = extraction_path
-    HEM_extraction.meta = meta
-    HEM_extraction.index_extraction = index_extraction
-    HEM_extraction.index_other = index_other
+    MiyazawaPartition = MiyazawaPartitioning()
+    MiyazawaPartition.partition_save_path = partition_path
+    MiyazawaPartition.meta = meta
+    MiyazawaPartition.index_partition = index_partition
+    MiyazawaPartition.index_other = index_other
 
-    HEM_extraction.L22 = L22
-    HEM_extraction.H = H
+    MiyazawaPartition.L22 = L22
+    MiyazawaPartition.H = H
 
-    HEM_extraction.downstream_allocation_matrix = downstream_allocation_matrix
-    HEM_extraction.production = production
-    HEM_extraction.production_upstream_first_tier = production_upstream_first_tier
-    HEM_extraction.production_upstream = production_upstream
-    HEM_extraction.production_downstream = production_downstream
+    MiyazawaPartition.downstream_allocation_matrix = downstream_allocation_matrix
+    MiyazawaPartition.production = production
+    MiyazawaPartition.production_upstream_first_tier = production_upstream_first_tier
+    MiyazawaPartition.production_upstream = production_upstream
+    MiyazawaPartition.production_downstream = production_downstream
 
     if load_multipliers:
-        HEM_extraction.M_production = M_production
-        HEM_extraction.M_production_upstream_first_tier = M_production_upstream_first_tier
-        HEM_extraction.M_upstream = M_upstream
-        HEM_extraction.M_downstream = M_downstream
+        MiyazawaPartition.M_production = M_production
+        MiyazawaPartition.M_production_upstream_first_tier = M_production_upstream_first_tier
+        MiyazawaPartition.M_upstream = M_upstream
+        MiyazawaPartition.M_downstream = M_downstream
 
     if load_core:
-        HEM_extraction.A = A
-        HEM_extraction.Y = Y
+        MiyazawaPartition.A = A
+        MiyazawaPartition.Y = Y
 
     if load_details:
-        HEM_extraction.production_downstream_all = production_downstream_all
-        HEM_extraction.demand_final_diagonal = demand_final_diagonal
-        HEM_extraction.demand_intermediate_diagonal = demand_intermediate_diagonal
+        MiyazawaPartition.production_downstream_all = production_downstream_all
+        MiyazawaPartition.demand_final_diagonal = demand_final_diagonal
+        MiyazawaPartition.demand_intermediate_diagonal = demand_intermediate_diagonal
 
-    return HEM_extraction
-
-# %%
-
+    return MiyazawaPartition
