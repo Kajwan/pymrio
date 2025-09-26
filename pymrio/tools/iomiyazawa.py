@@ -273,7 +273,15 @@ class MiyazawaPartitioning:
             raise TypeError("Intensities must be either a pandas Series or a pandas DataFrame.")
         return self
 
-    def save_partition(self, save_path=None, save_core_IO=False, save_details=False):
+    def save_partition(
+            self,
+            save_path=None,
+            save_interim_matrices=True,
+            save_production=True,
+            save_multipliers=True,
+            save_core_IO=False,
+            save_details=False
+        ):
         """
         Save the partitioning results to the specified path.
 
@@ -281,6 +289,14 @@ class MiyazawaPartitioning:
         ----------
         save_path : str or Path, optional
             Path to save the partitioning results. If not provided, the save path from the IOSystem will be used.
+        save_interim_matrices : bool, optional
+            Whether to save the interim matrices (L22, H, and downstream allocation matrix). Defaults to True.
+        save_production : bool, optional
+            Whether to save the production accounts (production, production_upstream_first_tier, production_upstream,
+            and production_downstream). Defaults to True.
+        save_multipliers : bool, optional
+            Whether to save the multipliers (M_production, M_production_upstream_first_tier, M_upstream,
+            and M_downstream). Defaults to True.
         save_core_IO : bool, optional
             Whether to save the core IO data (A and Y). Defaults to False.
         save_details : bool, optional
@@ -338,24 +354,27 @@ class MiyazawaPartitioning:
                 partition_save_path / "index_other.txt", sep="\t", index=False, header=False
             )
         )
-        self.L22.to_csv(partition_save_path / "L22.txt", sep="\t")
-        self.H.to_csv(partition_save_path / "H.txt", sep="\t")
-        (
-            self.downstream_allocation_matrix.to_csv(
-                partition_save_path / f"{self.meta['downstream_allocation_matrix']}.txt", sep="\t"
-            )
-        )
 
-        self.production.to_csv(partition_save_path / "production.txt", sep="\t")
-        (
-            self.production_upstream_first_tier.to_csv(
-                partition_save_path / "production_upstream_first_tier.txt", sep="\t"
+        if save_interim_matrices:
+            self.L22.to_csv(partition_save_path / "L22.txt", sep="\t")
+            self.H.to_csv(partition_save_path / "H.txt", sep="\t")
+            (
+                self.downstream_allocation_matrix.to_csv(
+                    partition_save_path / f"{self.meta['downstream_allocation_matrix']}.txt", sep="\t"
+                )
             )
-        )
-        self.production_upstream.to_csv(partition_save_path / "production_upstream.txt", sep="\t")
-        self.production_downstream.to_csv(partition_save_path / "production_downstream.txt", sep="\t")
 
-        if self.meta["multipliers"]:
+        if save_production:
+            self.production.to_csv(partition_save_path / "production.txt", sep="\t")
+            (
+                self.production_upstream_first_tier.to_csv(
+                    partition_save_path / "production_upstream_first_tier.txt", sep="\t"
+                )
+            )
+            self.production_upstream.to_csv(partition_save_path / "production_upstream.txt", sep="\t")
+            self.production_downstream.to_csv(partition_save_path / "production_downstream.txt", sep="\t")
+
+        if self.meta["multipliers"] & save_multipliers:
             self.M_production.to_csv(partition_save_path / "M_production.txt", sep="\t")
             (
                 self.M_production_upstream_first_tier.to_csv(

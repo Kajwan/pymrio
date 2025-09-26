@@ -3370,6 +3370,9 @@ class IOSystem(_BaseSystem):
         extension="all",
         specific_impact=None,  # If specific impact is provided, details on other sectors are kept.
         save_impacts=True,
+        save_interim_matrices=True,
+        save_production=True,
+        save_multipliers=True,
         save_core_IO=True,
         save_details=True,
         return_results=False,
@@ -3445,7 +3448,13 @@ class IOSystem(_BaseSystem):
         )
 
         if save_partition:
-            MiyazawaPartition.save_partition(save_core_IO=save_core_IO, save_details=save_details)
+            MiyazawaPartition.save_partition(
+                save_interim_matrices=save_interim_matrices,
+                save_production=save_production,
+                save_multipliers=save_multipliers,
+                save_core_IO=save_core_IO,
+                save_details=save_details
+            )
 
         partition_results = []
 
