@@ -400,7 +400,7 @@ class MiyazawaPartitioning:
         with open(partition_save_path / "meta.json", "w") as json_file:
             json.dump(self.meta, json_file, indent=4)
 
-    def save_impacts(self, extension=None, specific_impact=None):
+    def save_impacts(self, extension=None, specific_impact=None, save_production=True, save_multipliers=True):
         """
         Save the impacts of the partitioning to the specified path.
 
@@ -410,6 +410,12 @@ class MiyazawaPartitioning:
             Account name for the impacts. If not provided, the impacts will be saved in a general "impacts" folder.
         specific_impact : str, optional
             Specific impact name for the impacts. If provided, the impacts will be saved in a subfolder with this name.
+        save_production : bool, optional
+            Whether to save the production impacts (impact_production, impact_upstream_first_tier, impact_upstream,
+            and impact_downstream). Defaults to True.
+        save_multipliers : bool, optional
+            Whether to save the multipliers impacts (M_impact_production, M_impact_upstream_first_tier,
+            and M_impact_upstream, M_impact_downstream). Defaults to True.
 
         Raises
         ------
@@ -426,12 +432,13 @@ class MiyazawaPartitioning:
 
         save_path.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(self.intensities).to_csv(save_path / "extensions.txt", sep="\t", index=False, header=False)
-        self.impact_production.to_csv(save_path / "impact_production.txt", sep="\t")
-        self.impact_upstream_first_tier.to_csv(save_path / "impact_upstream_first_tier.txt", sep="\t")
-        self.impact_upstream.to_csv(save_path / "impact_upstream.txt", sep="\t")
-        self.impact_downstream.to_csv(save_path / "impact_downstream.txt", sep="\t")
+        if save_production:
+            self.impact_production.to_csv(save_path / "impact_production.txt", sep="\t")
+            self.impact_upstream_first_tier.to_csv(save_path / "impact_upstream_first_tier.txt", sep="\t")
+            self.impact_upstream.to_csv(save_path / "impact_upstream.txt", sep="\t")
+            self.impact_downstream.to_csv(save_path / "impact_downstream.txt", sep="\t")
 
-        if self.meta["multipliers"]:
+        if self.meta["multipliers"] & save_multipliers:
             self.M_impact_production.to_csv(save_path / "M_impact_production.txt", sep="\t")
             self.M_impact_upstream_first_tier.to_csv(save_path / "M_impact_upstream_first_tier.txt", sep="\t")
             self.M_impact_upstream.to_csv(save_path / "M_impact_upstream.txt", sep="\t")

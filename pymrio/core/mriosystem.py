@@ -3470,7 +3470,7 @@ class IOSystem(_BaseSystem):
 
                     MiyazawaPartition.calculate_impacts(intensities=impact_extension.S)
                     if save_impacts:
-                        MiyazawaPartition.save_impacts(extension=impact)
+                        MiyazawaPartition.save_impacts(extension=impact, save_production=False, save_multipliers=True)
                     if return_results:
                         partition_results.append(MiyazawaPartition)
 
@@ -3485,7 +3485,12 @@ class IOSystem(_BaseSystem):
                     MiyazawaPartition.calculate_impacts(intensities=impact_extension.S.loc[specific_impact, :])
 
                 if save_impacts:
-                    MiyazawaPartition.save_impacts(extension=extension, specific_impact=specific_impact)
+                    MiyazawaPartition.save_impacts(
+                        extension=extension,
+                        specific_impact=specific_impact,
+                        save_production=False,
+                        save_multipliers=True
+                    )
                 if return_results:
                     partition_results.append(MiyazawaPartition)
             if return_results:
