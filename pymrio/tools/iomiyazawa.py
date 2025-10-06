@@ -330,13 +330,27 @@ class MiyazawaPartitioning:
             n_sectors = len(self.sectors_of_interest)
 
         if (n_regions == 1) and (n_sectors == 1):
-            partition_save_path = save_path / f"{self.regions_of_interest[0]}_{self.sectors_of_interest[0]}"
+            sector_clean_name = (
+                self.sectors_of_interest[0]
+                .replace("/", "-slash-")
+                .replace(";", "-semicolon-")
+                .replace(":", "-colon-")
+                .replace("\\", "-backslash-")
+            )
+            partition_save_path = save_path / f"{self.regions_of_interest[0]}_{sector_clean_name}"
 
         elif n_regions == 1:
             partition_save_path = save_path / f"{self.regions_of_interest[0]}"
 
         elif n_sectors == 1:
-            partition_save_path = save_path / f"{self.sectors_of_interest[0]}"
+            sector_clean_name = (
+                self.sectors_of_interest[0]
+                .replace("/", "-slash-")
+                .replace(";", "-semicolon-")
+                .replace(":", "-colon-")
+                .replace("\\", "-backslash-")
+            )
+            partition_save_path = save_path / f"{sector_clean_name}"
 
         else:
             partition_save_path = save_path
