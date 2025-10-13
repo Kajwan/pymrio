@@ -3476,7 +3476,7 @@ class IOSystem(_BaseSystem):
                             save_multipliers=save_multipliers
                         )
                     if return_results:
-                        partition_results.append(MiyazawaPartition)
+                        partition_results.append(copy.copy(MiyazawaPartition))
 
             else:
                 impact_extension = getattr(self, extension)
